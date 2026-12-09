@@ -569,6 +569,7 @@ fechaNacimiento.addEventListener('change', actualizarApoderado);
 
 function mostrarMensaje(texto, error = false) {
   mensaje.style.display = 'block';
+  mensaje.background = error ? '#572727' : '#263b2d';
   mensaje.style.background = error ? '#572727' : '#263b2d';
   mensaje.style.color = 'white';
   mensaje.textContent = texto;
@@ -679,6 +680,11 @@ formulario.addEventListener('submit', async (evento) => {
   const menor = esMenorDeEdad(fecha);
   const bloqueSeleccionado = selectorBloque.value;
 
+  if (!/^\d{8}$/.test(dni)) {
+    mostrarMensaje('Ingresa un DNI válido de 8 dígitos.', true);
+    return;
+  }
+
   if (bloqueSeleccionado === 'Grupo Desafío') {
     if (!estaAutorizadoParaDesafio(nombres)) {
       mostrarMensaje(
@@ -698,11 +704,56 @@ formulario.addEventListener('submit', async (evento) => {
   }
 
   botonEnviar.disabled = true;
-  botonEnviar.textContent = 'ENVIANDO...';
+  botonEnviar.textContent = 'VERIFICANDO DNI...';
 
   let rutaFoto = null;
 
   try {
+    // ==========================================
+    // VERIFICAR SI EL DNI YA FUE UTILIZADO
+    // ==========================================
+
+    const { data: estadoDni, error: errorDni } = await supabase
+      .rpc('verificar_dni_inscripcion', {
+        p_dni: dni
+      });
+
+    if (errorDni) throw errorDni;
+
+    if (estadoDni === 'pending') {
+      mostrarMensaje(
+        'Este DNI ya fue utilizado para una inscripción. Tu solicitud está pendiente de revisión por la administración.',
+        true
+      );
+      return;
+    }
+
+    if (estadoDni === 'approved' || estadoDni === 'integrante') {
+      mostrarMensaje(
+        'Este DNI ya se encuentra registrado como integrante de Señores Caporales. No necesitas inscribirte nuevamente.',
+        true
+      );
+      return;
+    }
+
+    if (estadoDni === 'rejected') {
+      mostrarMensaje(
+        'Este DNI ya fue utilizado en una solicitud que fue rechazada. Comunícate con la administración para solicitar una nueva revisión.',
+        true
+      );
+      return;
+    }
+
+    if (estadoDni !== 'disponible') {
+      throw new Error('No se pudo verificar el estado del DNI.');
+    }
+
+    // ==========================================
+    // SUBIR FOTOGRAFÍA
+    // ==========================================
+
+    botonEnviar.textContent = 'SUBIENDO FOTOGRAFÍA...';
+
     const extension = archivo.name.split('.').pop().toLowerCase();
 
     const nombreArchivo =
@@ -719,6 +770,10 @@ formulario.addEventListener('submit', async (evento) => {
     if (errorFoto) throw errorFoto;
 
     rutaFoto = foto.path;
+
+    // ==========================================
+    // PREPARAR DATOS
+    // ==========================================
 
     const datos = {
       dni,
@@ -750,11 +805,25 @@ formulario.addEventListener('submit', async (evento) => {
       estado: 'pending'
     };
 
+    // ==========================================
+    // REGISTRAR INSCRIPCIÓN
+    // ==========================================
+
+    botonEnviar.textContent = 'REGISTRANDO SOLICITUD...';
+
     const { error: errorRegistro } = await supabase
       .from('inscripciones')
       .insert([datos]);
 
-    if (errorRegistro) throw errorRegistro;
+    if (errorRegistro) {
+      if (errorRegistro.code === '23505') {
+        throw new Error(
+          'Este DNI ya fue utilizado para una inscripción. Comunícate con la administración si necesitas una revisión.'
+        );
+      }
+
+      throw errorRegistro;
+    }
 
     const nombreBloque =
       bloqueSeleccionado === 'Grupo Desafío'
@@ -890,14 +959,7 @@ formularioCarnet.addEventListener('submit', async (evento) => {
 
     const esDesafio = Boolean(carnet.pertenece_desafio);
 
-    // Desafío también pertenece a General.
-    // Si es Desafío, mostramos ambas afiliaciones.
-
     const esGeneral = Boolean(carnet.pertenece_general) || esDesafio;
-
-    // Diseño del carnet:
-    // Desafío: azul y dorado.
-    // General: negro y dorado.
 
     const fondoCarnet = esDesafio
       ? 'linear-gradient(145deg, #08264b, #174d83, #102e54)'
@@ -905,10 +967,6 @@ formularioCarnet.addEventListener('submit', async (evento) => {
 
     const colorBorde = '#c9a449';
     const colorDorado = '#e4bd61';
-
-    // COLOR DE LAS INSIGNIAS:
-    // Si pertenece a Desafío, AMBAS insignias son azules.
-    // Si solamente pertenece a General, la insignia es negra.
 
     const fondoInsignias = esDesafio ? '#174d83' : '#080808';
 
