@@ -720,32 +720,26 @@ formulario.addEventListener('submit', async (evento) => {
 
     if (errorDni) throw errorDni;
 
+    // Si ya existe una solicitud pendiente,
+    // no permitir que se envíe otra solicitud.
     if (estadoDni === 'pending') {
       mostrarMensaje(
-        'Este DNI ya fue utilizado para una inscripción. Tu solicitud está pendiente de revisión por la administración.',
+        'Este DNI ya tiene una solicitud pendiente de revisión por la administración. No necesitas enviarla nuevamente.',
         true
       );
       return;
     }
 
-    if (estadoDni === 'approved' || estadoDni === 'integrante') {
-      mostrarMensaje(
-        'Este DNI ya se encuentra registrado como integrante de Señores Caporales. No necesitas inscribirte nuevamente.',
-        true
+    // Si ya es integrante, puede volver a enviar
+    // sus datos para solicitar una actualización.
+    // Si es una persona nueva, también puede continuar.
+    if (
+      estadoDni !== 'integrante' &&
+      estadoDni !== 'disponible'
+    ) {
+      throw new Error(
+        'No se pudo verificar el estado del DNI. Comunícate con la administración.'
       );
-      return;
-    }
-
-    if (estadoDni === 'rejected') {
-      mostrarMensaje(
-        'Este DNI ya fue utilizado en una solicitud que fue rechazada. Comunícate con la administración para solicitar una nueva revisión.',
-        true
-      );
-      return;
-    }
-
-    if (estadoDni !== 'disponible') {
-      throw new Error('No se pudo verificar el estado del DNI.');
     }
 
     // ==========================================
@@ -818,7 +812,7 @@ formulario.addEventListener('submit', async (evento) => {
     if (errorRegistro) {
       if (errorRegistro.code === '23505') {
         throw new Error(
-          'Este DNI ya fue utilizado para una inscripción. Comunícate con la administración si necesitas una revisión.'
+          'Este DNI ya tiene una solicitud pendiente. Comunícate con la administración si necesitas una revisión.'
         );
       }
 
